@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -47,10 +48,26 @@ struct PortalFormData {
 // 解析最终 SSID：下拉框优先，为空则用手动输入。
 std::string ResolveSsid(const PortalFormData& form);
 
+// Wi-Fi 凭据的长度边界（字节）。
+//
+// 上限来自 esp_wifi 的 wifi_config_t.sta 字段尺寸（ssid 32 / password 64，
+// 均含结尾 NUL）：超长值保存成功但 Connect() 必然硬拒，用户陷入
+// "配网成功 → 连接失败 → 回配网"的循环 —— 所以必须在表单阶段就挡下。
+// 下限是 WPA2-PSK 的要求（连接阈值即 WPA2，见 net/wifi_station.cpp），
+// 过短的密码同样只能在连接阶段失败。
+// 本文件是纯逻辑、不能 include esp_wifi 头，因此在这里钉一份字面量；
+// wifi_station.cpp 侧的 sizeof 检查是第二道防线，两处需同时改。
+constexpr std::size_t kMaxSsidBytes = 32;      // 含 NUL，内容至多 31 字节
+constexpr std::size_t kMinPasswordBytes = 8;   // WPA2-PSK 下限
+constexpr std::size_t kMaxPasswordBytes = 64;  // 含 NUL，内容至多 63 字节
+
 enum class ValidationError {
   kNone,
   kSsidMissing,
+  kSsidTooLong,
   kPasswordMissing,
+  kPasswordTooShort,
+  kPasswordTooLong,
   kLocationMissing,
 };
 

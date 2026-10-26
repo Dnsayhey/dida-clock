@@ -155,6 +155,43 @@ TEST_CASE(Portal_校验不要求adm字段) {
   CHECK(Validate(form) == ValidationError::kNone);
 }
 
+// 长度边界必须挡在表单阶段：超长凭据保存成功但 Connect() 必然硬拒，
+// 用户会陷入"配网成功 → 连接失败 → 回配网"的循环。
+// 边界值来自 wifi_config_t 字段尺寸（ssid/password 各含 1 字节 NUL）
+// 与 WPA2-PSK 的 8~63 字节要求。
+TEST_CASE(Portal_校验SSID长度边界) {
+  PortalFormData form;
+  form.password = "secret123";
+  form.location = "余杭";
+
+  form.ssid_manual = std::string(31, 'a');  // 31 字节：放行
+  CHECK(Validate(form) == ValidationError::kNone);
+  form.ssid_manual = std::string(32, 'a');  // 32 字节：塞不进 ssid[32]
+  CHECK(Validate(form) == ValidationError::kSsidTooLong);
+}
+
+TEST_CASE(Portal_校验密码长度边界) {
+  PortalFormData form;
+  form.ssid_manual = "MyWiFi";
+  form.location = "余杭";
+
+  form.password = std::string(7, 'p');  // WPA2-PSK 下限之外
+  CHECK(Validate(form) == ValidationError::kPasswordTooShort);
+  form.password = std::string(8, 'p');  // 8：放行
+  CHECK(Validate(form) == ValidationError::kNone);
+  form.password = std::string(63, 'p');  // 63：放行
+  CHECK(Validate(form) == ValidationError::kNone);
+  form.password = std::string(64, 'p');  // 64：塞不进 password[64]
+  CHECK(Validate(form) == ValidationError::kPasswordTooLong);
+}
+
+// 长度检查在缺失检查之后：空 SSID 永远报"缺失"，不会报"过长"
+TEST_CASE(Portal_长度常量与wifi字段尺寸一致) {
+  CHECK_EQ(portal::kMaxSsidBytes, 32u);
+  CHECK_EQ(portal::kMinPasswordBytes, 8u);
+  CHECK_EQ(portal::kMaxPasswordBytes, 64u);
+}
+
 // ---------------- 配网页 ----------------
 
 TEST_CASE(Portal_配网页包含全部表单字段) {

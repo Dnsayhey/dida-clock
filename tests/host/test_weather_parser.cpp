@@ -208,6 +208,29 @@ TEST_CASE(AirQuality_按中文名匹配细颗粒物) {
   CHECK_EQ(air.pm2p5, std::string("25"));  // 不是 PM10 的 40
 }
 
+// 多标准并存时必须取国标：AQI 数值与档位词表都按 cn-mee 维护，
+// 取到 us-epa 会显示成美标数值 + 英文档位（字库里根本没有这些词）。
+TEST_CASE(AirQuality_多标准并存时优先国标cn_mee) {
+  weather::AirQualityNow air;
+  const ParseResult r =
+      weather::ParseAirQualityNow(fixtures::AirQualityMultiIndex(), air);
+
+  CHECK(r.ok);
+  CHECK_EQ(air.aqi, std::string("42"));       // 国标的 42，不是美标的 57
+  CHECK_EQ(air.category, std::string("优"));  // 不是 "Moderate"
+}
+
+// 没有 code 字段（或只有单一标准）时回退第一项 —— 与真实单标准样本一致
+TEST_CASE(AirQuality_无code字段时回退第一项) {
+  weather::AirQualityNow air;
+  const ParseResult r =
+      weather::ParseAirQualityNow(fixtures::AirQualityFallbackAqi(), air);
+
+  CHECK(r.ok);
+  CHECK_EQ(air.aqi, std::string("128"));
+  CHECK_EQ(air.category, std::string("轻度污染"));
+}
+
 TEST_CASE(AirQuality_空indexes判为无数据) {
   weather::AirQualityNow air;
   const ParseResult r =

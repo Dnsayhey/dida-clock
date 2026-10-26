@@ -72,6 +72,12 @@ TEST_CASE(Backlight_自动档跟随环境光) {
   CHECK_EQ(ResolveDuty(BrightnessMode::kAuto, 255), 255);
 }
 
+// 越界档位不能拿去做 kFixedDuty 的下标；退回环境亮度，避免越界读。
+TEST_CASE(Backlight_非法档位退回环境亮度) {
+  CHECK_EQ(ResolveDuty(static_cast<BrightnessMode>(99), 128), 128);
+  CHECK_EQ(ResolveDuty(static_cast<BrightnessMode>(-1), 128), 128);
+}
+
 // 档位表本身要钉住 —— 这些数值直接决定用户看到的亮度，改动是可见的行为变化
 TEST_CASE(Backlight_档位表取值) {
   CHECK_EQ(backlight::kFixedDuty[0], 128);  // AUTO 初值

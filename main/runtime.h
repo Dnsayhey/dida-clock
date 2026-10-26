@@ -72,14 +72,18 @@ extern backlight::LightSensor g_light_sensor;
 extern storage::NvsConfigStore g_config_store;
 extern portal::CaptivePortal g_portal;
 
-// 跨任务共享的三个标量：
+// 跨任务共享的标量：
 //   * g_brightness_mode —— UI 任务改，启动任务的自适应任务读
 //   * g_theme_mode      —— UI 任务改，UI 主题检查定时器读（启动期 app_main 读一次）
 //   * g_ambient_brightness —— 启动任务写，UI 任务读（自动亮度 + 自动主题兜底）
+//   * g_factory_reset_requested —— UI 任务写（置位），启动任务的 settings_persist
+//     任务消费（清 NVS 并重启）。擦 NVS 是同步 flash 操作，不允许发生在
+//     LVGL 任务，所以走"置位请求 + 启动任务代执行"。
 // 标量用 atomic 即可满足 CONVENTIONS §5（不得有未保护的跨任务可变状态）。
 extern std::atomic<int> g_brightness_mode;
 extern std::atomic<int> g_theme_mode;
 extern std::atomic<uint8_t> g_ambient_brightness;
+extern std::atomic<bool> g_factory_reset_requested;
 
 // ---------------- 共用工具 ----------------
 

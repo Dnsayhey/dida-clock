@@ -80,6 +80,28 @@ std::string ReadFormBody(httpd_req_t* req) {
   return body;
 }
 
+// 每种校验错误给一句用户能照着改的提示。长度类错误必须说清边界，
+// 否则用户不知道往哪个方向改（见 portal_page.h 的常量注释）。
+const char* ValidationMessage(ValidationError error) {
+  switch (error) {
+    case ValidationError::kNone:
+      return "";
+    case ValidationError::kSsidMissing:
+      return "请填写 Wi-Fi 名称、密码和位置";
+    case ValidationError::kSsidTooLong:
+      return "Wi-Fi 名称过长（至多 31 字节）";
+    case ValidationError::kPasswordMissing:
+      return "请填写 Wi-Fi 名称、密码和位置";
+    case ValidationError::kPasswordTooShort:
+      return "Wi-Fi 密码至少需要 8 位";
+    case ValidationError::kPasswordTooLong:
+      return "Wi-Fi 密码过长（至多 63 位）";
+    case ValidationError::kLocationMissing:
+      return "请填写 Wi-Fi 名称、密码和位置";
+  }
+  return "表单不完整";
+}
+
 void HandleSave(httpd_req_t* req, const PortalHttpHooks& hooks) {
   const std::string body = ReadFormBody(req);
   PortalFormData form;
@@ -93,7 +115,7 @@ void HandleSave(httpd_req_t* req, const PortalHttpHooks& hooks) {
   const ValidationError error = Validate(form);
   if (error != ValidationError::kNone) {
     httpd_resp_set_status(req, "400 Bad Request");
-    SendPortalPage(req, hooks, "Wi-Fi 名称、密码和位置都必须填写");
+    SendPortalPage(req, hooks, ValidationMessage(error));
     ESP_LOGW(kTag, "表单校验失败: %s", ValidationErrorName(error));
     return;
   }

@@ -1,6 +1,7 @@
 #include "startup_task.h"
 
 #include <esp_log.h>
+#include <esp_system.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
@@ -54,6 +55,21 @@ constexpr uint32_t kBacklightIntervalMs = 3000;
 
 // 通配 DNS 轮询周期。套接字是非阻塞的，空闲时立即返回。
 constexpr uint32_t kDnsPollIntervalMs = 100;
+
+// 设置落库周期。真正的写入是事件驱动的（设置变了才写），周期只决定
+// 检查频率；这里必须与 kSchedulerTickMs 一致 —— 调度循环每秒才 RunDue 一次，
+// 写 500ms 也不会更早执行。恢复出厂的延迟上限因此是 1 秒。
+constexpr uint32_t kSettingsPersistIntervalMs = 1000;
+
+// 写失败后的重试间隔。失败通常是 NVS 满或临时错误；每秒重试会磨损 flash
+// 并刷日志，所以退避到 10 秒，且只有写成功才推进影子值。
+constexpr uint32_t kSettingsPersistRetryMs = 10 * 1000;
+
+// 已落盘设置的影子值：settings_persist 任务的私有状态，只有启动任务
+// 读写，不需要原子化。初值在 RunStartupSequence 里从 NVS 加载结果同步。
+int g_persisted_brightness = 0;
+int g_persisted_theme = 0;
+uint64_t g_persist_retry_at_ms = 0;
 
 // 导航回调。在 xTaskCreate **之前**写入，任务启动后只读 ——
 // 单核、且写入发生于任务创建之前，因此不需要额外同步。
@@ -189,6 +205,62 @@ void RunStartupSequence(StartupContext& ctx) {
   scheduler.Add(
       "dns_hijack", kDnsPollIntervalMs, []() { g_portal.Poll(); },
       /*run_now=*/false);
+
+  // 设置落库（写后持久化）：UI 任务改设置时只动原子量与硬件，NVS 写全部
+  // 由本任务代劳 —— LVGL 任务里不允许 commit 这种同步 flash 操作
+  // （CONVENTIONS §4）。比较原子量与影子值、变了才写，所以写入是事件驱动的，
+  // 用户不改设置就零 NVS 磨损。配网模式下设置页不可达，本任务是空转。
+  //
+  // 影子初值 = 本次开机从 NVS 读出的档位（app_main 在本任务启动前已加载），
+  // 除非用户改设置，否则不会产生回写。
+  g_persisted_brightness = g_device_config.backlight_mode;
+  g_persisted_theme = g_device_config.theme_mode;
+  const bool persist_added = scheduler.Add(
+      "settings_persist", kSettingsPersistIntervalMs,
+      []() {
+        // 恢复出厂优先：整命名空间擦除本身就涵盖未落库的设置变化。
+        if (g_factory_reset_requested.exchange(false)) {
+          ESP_LOGW(kTag, "执行恢复出厂设置：清除 NVS 并重启");
+          const esp_err_t err = g_config_store.FactoryReset();
+          if (err != ESP_OK) {
+            ESP_LOGE(kTag, "清 NVS 失败: %s，仍继续重启", esp_err_to_name(err));
+          }
+          esp_restart();
+        }
+        const uint64_t now = UptimeMs();
+        if (now < g_persist_retry_at_ms) {
+          return;  // 写失败后的退避期，避免每秒磨损 flash
+        }
+        // 先夹取再比较/写入：异常原子值不能直接进 NVS 或影子值。
+        const int brightness =
+            config::ClampBrightnessMode(g_brightness_mode.load());
+        const int theme = config::ClampThemeMode(g_theme_mode.load());
+        bool failed = false;
+        if (brightness != g_persisted_brightness) {
+          if (g_config_store.SaveBrightnessMode(brightness) == ESP_OK) {
+            g_persisted_brightness = brightness;
+          } else {
+            ESP_LOGE(kTag, "亮度档位落库失败，%u ms 后重试",
+                     static_cast<unsigned>(kSettingsPersistRetryMs));
+            failed = true;
+          }
+        }
+        if (theme != g_persisted_theme) {
+          if (g_config_store.SaveThemeMode(theme) == ESP_OK) {
+            g_persisted_theme = theme;
+          } else {
+            ESP_LOGE(kTag, "主题档位落库失败，%u ms 后重试",
+                     static_cast<unsigned>(kSettingsPersistRetryMs));
+            failed = true;
+          }
+        }
+        g_persist_retry_at_ms = failed ? now + kSettingsPersistRetryMs : 0;
+      },
+      /*run_now=*/false);
+  if (!persist_added) {
+    ESP_LOGE(kTag,
+             "settings_persist 注册失败：设置不会落库，恢复出厂请求也不会执行");
+  }
 
   // 断线重连任务**只在 STA 模式注册**。
   //

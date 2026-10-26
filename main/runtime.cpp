@@ -39,6 +39,7 @@ std::atomic<int> g_brightness_mode{
     static_cast<int>(backlight::BrightnessMode::kAuto)};
 std::atomic<int> g_theme_mode{static_cast<int>(app::ThemeMode::kLight)};
 std::atomic<uint8_t> g_ambient_brightness{128};
+std::atomic<bool> g_factory_reset_requested{false};
 
 // ---------------- 共用工具 ----------------
 

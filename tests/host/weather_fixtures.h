@@ -150,6 +150,33 @@ inline std::string AirQualityChinesePollutantName() {
             ]})";
 }
 
+// 多标准并存：us-epa 在前、cn-mee 在后。解析必须取国标，
+// 不能依赖数组顺序（官方支持 cn-mee / us-epa 并存，顺序不保证）。
+// 注意原始字符串里不能出现 )" 序列，所以 name 不带括号（解析器也不读它）。
+inline std::string AirQualityMultiIndex() {
+  return R"({
+    "indexes": [
+      {
+        "code": "us-epa",
+        "name": "AQI US",
+        "aqi": 57,
+        "aqiDisplay": "57",
+        "category": "Moderate",
+        "primaryPollutant": null
+      },
+      {
+        "code": "cn-mee",
+        "name": "AQI CN",
+        "aqi": 42,
+        "aqiDisplay": "42",
+        "category": "优",
+        "primaryPollutant": null
+      }
+    ],
+    "pollutants": []
+  })";
+}
+
 inline std::string AirQualityNoIndexes() {
   return R"({"code": "200", "indexes": [], "pollutants": []})";
 }

@@ -141,6 +141,11 @@ esp_err_t WifiStation::Begin() {
     return err;
   }
 
+  // 凭据只存 RAM，不落 NVS。esp_wifi 的持久化命名空间（nvs.net80211）是
+  // 闭源驱动里硬编码的，改不了名字、FactoryReset 也清不到它 —— 唯一的办法
+  // 是让凭据根本不写进去。约束：这行必须发生在任何 esp_wifi_set_config()
+  // 之前（默认是 WIFI_STORAGE_FLASH），否则用户家路由器的明文密码会残留在
+  // 一个恢复出厂擦不掉的角落里。Connect() 只在本函数之后可用，天然满足。
   ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));
 
   initialized_ = true;

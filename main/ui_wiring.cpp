@@ -1,9 +1,7 @@
 #include "ui_wiring.h"
 
 #include <esp_app_desc.h>
-#include <esp_heap_caps.h>
 #include <esp_log.h>
-#include <esp_system.h>
 
 #include "app/auto_theme.h"
 #include "backlight/backlight_policy.h"
@@ -87,26 +85,26 @@ app::ForecastViewData BuildForecastData() {
 
 // 单击：切换亮度档位。**立即**应用到硬件，不等下一个自适应周期，
 // 否则用户按一下要等 3 秒才看到变化。
+//
+// 这里只改原子量与硬件，**不写 NVS**：commit 是同步 flash 操作（页满擦除时
+// 几十毫秒起），而本函数跑在 LVGL 任务里。持久化由启动任务的 settings_persist
+// 周期任务代劳（写后 ≤1 个周期落库，见 startup_task.cpp）。
 void CycleBrightness() {
   const auto current =
       static_cast<backlight::BrightnessMode>(g_brightness_mode.load());
   const backlight::BrightnessMode next = app::NextBrightnessMode(current);
   g_brightness_mode.store(static_cast<int>(next));
 
-  // 只写单个键 —— 整份配置读改写会与启动任务读 Wi-Fi 配置竞争
-  g_config_store.SaveBrightnessMode(static_cast<int>(next));
-
   ApplyBacklight();
   ESP_LOGI(kTag, "亮度档位 -> %s", backlight::BrightnessModeName(next));
   g_page_manager->RefreshCurrent();
 }
 
-// 长按：切换主题（浅色 → 深色 → 自动）
+// 长按：切换主题（浅色 → 深色 → 自动）。落库同样交给 settings_persist。
 void ToggleTheme() {
   const app::ThemeMode next =
       app::NextThemeMode(static_cast<app::ThemeMode>(g_theme_mode.load()));
   g_theme_mode.store(static_cast<int>(next));
-  g_config_store.SaveThemeMode(static_cast<int>(next));
 
   // 解析并应用（"自动"要现算），对所有页面生效（包括隐藏中的），
   // 否则切回隐藏过的页面会看到旧配色
@@ -187,17 +185,14 @@ void ApplyThemeFromSetting() {
            app::ThemeModeName(setting));
 }
 
-// 长按恢复出厂页：清 NVS 并重启。
+// 长按恢复出厂页：只**请求**恢复出厂，真正清 NVS 并重启的是启动任务的
+// settings_persist 任务（收到请求后 ≤1 个调度周期执行）。
 //
-// 注意这里**不做 vTaskDelay**：本函数运行在 LVGL 任务里，
-// CONVENTIONS §4 禁止在该任务阻塞。NVS 的 commit 是同步的，直接重启即可。
+// 不能在这里直接擦：nvs_erase_all + commit 是同步 flash 操作，而本函数
+// 跑在 LVGL 任务里（CONVENTIONS §4）。置位后页面保持原样，设备随即重启。
 void DoFactoryReset() {
-  ESP_LOGW(kTag, "执行恢复出厂设置：清除 NVS 并重启");
-  const esp_err_t err = g_config_store.FactoryReset();
-  if (err != ESP_OK) {
-    ESP_LOGE(kTag, "清 NVS 失败: %s，仍继续重启", esp_err_to_name(err));
-  }
-  esp_restart();
+  ESP_LOGW(kTag, "请求恢复出厂设置（由启动任务执行清除并重启）");
+  g_factory_reset_requested.store(true);
 }
 
 // ---------------- 页面注册与切换 ----------------

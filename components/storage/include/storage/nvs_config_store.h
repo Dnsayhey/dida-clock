@@ -28,10 +28,11 @@ class NvsConfigStore {
 
   // ---- 单项写入 ----
   //
-  // 为什么需要它们：亮度/主题由 UI 任务随时修改，而 Wi-Fi 配置由 net 任务
-  // 读取。如果改设置时做"整份配置读-改-写"，就会与 net 任务产生对同一份
-  // 配置的跨任务读改写竞争。
+  // 为什么需要它们：亮度/主题由启动任务的 settings_persist 周期任务写入，
+  // Wi-Fi 配置由配网保存路径（httpd 任务）经整份 Save() 写入。如果改设置时
+  // 也做"整份配置读-改-写"，两条路径就会对同一份配置产生跨任务读改写竞争。
   // 只写单个键则没有这个问题：NVS 自身对单键操作是原子的。
+  // 入参会先夹到合法档位区间，越界值不会进 NVS。
   esp_err_t SaveBrightnessMode(int mode);
   esp_err_t SaveThemeMode(int mode);
 };

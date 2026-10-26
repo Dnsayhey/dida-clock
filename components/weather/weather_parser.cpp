@@ -265,7 +265,22 @@ ParseResult ParseAirQualityNow(const std::string& json, AirQualityNow& out) {
                                 "air quality missing indexes");
   }
 
-  const cJSON* index = cJSON_GetArrayItem(indexes, 0);
+  // 多标准并存（cn-mee 国标 / us-epa 美标……）是这个端点的官方支持形态：
+  // AQI 数值与"优/良"档位都随标准变化，取错标准显示的就是另一种含义的数字，
+  // 且随服务端返回顺序漂移。界面档位词表（runtime.txt）按国标维护，
+  // 所以固定优先取 cn-mee；单标准响应（只有一项）自然回退到第一项。
+  const int index_count = cJSON_GetArraySize(indexes);
+  const cJSON* index = nullptr;
+  for (int i = 0; i < index_count; ++i) {
+    const cJSON* item = cJSON_GetArrayItem(indexes, i);
+    if (GetString(item, "code") == "cn-mee") {
+      index = item;
+      break;
+    }
+  }
+  if (index == nullptr) {
+    index = cJSON_GetArrayItem(indexes, 0);
+  }
   AirQualityNow parsed;
   // 优先 aqiDisplay，缺失时回退 aqi
   parsed.aqi = GetStringWithFallback(index, "aqiDisplay", "aqi");

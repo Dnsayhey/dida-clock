@@ -24,6 +24,10 @@ int ClampTo(int value, int max_value) {
 
 }  // namespace
 
+int ClampBrightnessMode(int mode) { return ClampTo(mode, kMaxBrightnessMode); }
+
+int ClampThemeMode(int mode) { return ClampTo(mode, kMaxThemeMode); }
+
 std::string Trim(const std::string& value) {
   const auto not_space = [](unsigned char c) { return std::isspace(c) == 0; };
 
@@ -51,8 +55,8 @@ DeviceConfig Normalize(const DeviceConfig& input) {
   out.location_id = Trim(input.location_id);
   out.location_lat = Trim(input.location_lat);
   out.location_lon = Trim(input.location_lon);
-  out.backlight_mode = ClampTo(input.backlight_mode, kMaxBrightnessMode);
-  out.theme_mode = ClampTo(input.theme_mode, kMaxThemeMode);
+  out.backlight_mode = ClampBrightnessMode(input.backlight_mode);
+  out.theme_mode = ClampThemeMode(input.theme_mode);
   return out;
 }
 

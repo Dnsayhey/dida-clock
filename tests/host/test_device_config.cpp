@@ -98,6 +98,19 @@ TEST_CASE(Normalize_档位越界被夹取) {
   CHECK_EQ(n.theme_mode, 0);      // 主题是 3 档，负值夹到浅色
 }
 
+// 单键写入口走不了 Normalize（那需要整份配置），但同样不能把越界值
+// 写进 NVS —— ClampXxxMode 是它们的夹取依据，边界必须与 Normalize 一致。
+TEST_CASE(Clamp_单档位夹取与Normalize一致) {
+  CHECK_EQ(config::ClampBrightnessMode(-1), 0);
+  CHECK_EQ(config::ClampBrightnessMode(0), 0);
+  CHECK_EQ(config::ClampBrightnessMode(3), 3);
+  CHECK_EQ(config::ClampBrightnessMode(4), 3);
+
+  CHECK_EQ(config::ClampThemeMode(-1), 0);
+  CHECK_EQ(config::ClampThemeMode(2), 2);
+  CHECK_EQ(config::ClampThemeMode(3), 2);  // 背光档位值对主题是越界
+}
+
 // 主题现在有三档（0=浅色 1=深色 2=自动），上限必须是 2：曾经与亮度共用
 // "上限 3"，于是 3 这种不存在的主题值也能存进 NVS（屏幕上按深色显示、
 // 设置页显示"未知"）。而 2 现在是**合法值**，不能再被夹到 1。

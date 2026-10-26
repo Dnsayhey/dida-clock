@@ -45,6 +45,11 @@ std::string Trim(const std::string& value);
 // 对所有字符串字段做 Trim，并把越界的档位夹到合法区间。
 DeviceConfig Normalize(const DeviceConfig& config);
 
+// 把单个档位夹到合法区间（背光 0..3、主题 0..2）。
+// 单键写入口拿不到整份配置、走不了 Normalize，但同样不能把越界值写进 NVS。
+int ClampBrightnessMode(int mode);
+int ClampThemeMode(int mode);
+
 // Wi-Fi 是否已配置：SSID 与密码都必须非空。
 // 空密码的开放网络同样算"未配置"——设备不会去连它。
 bool IsWifiConfigured(const DeviceConfig& config);

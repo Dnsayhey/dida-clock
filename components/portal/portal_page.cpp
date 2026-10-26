@@ -54,10 +54,12 @@ constexpr char kPageFormStart[] =
 constexpr char kPageFormMid[] =
     "</select>"
     "<input name=\"ssid_manual\" id=\"ssidManual\" "
-    "placeholder=\"Wi-Fi 名称\" maxlength=\"64\">"
+    "placeholder=\"Wi-Fi 名称\" maxlength=\"31\">"
     "<p class=\"hint\">列表里没有你的网络时，请在上面手动输入。</p>"
     "<label>Wi-Fi 密码</label>"
-    "<input name=\"password\" type=\"password\" required maxlength=\"64\">"
+    "<input name=\"password\" type=\"password\" required minlength=\"8\" "
+    "maxlength=\"63\">"
+    "<p class=\"hint\">至少 8 位、至多 63 位。</p>"
     "<label>省份 / 地区</label>"
     "<input name=\"adm\" placeholder=\"例如 浙江\" maxlength=\"32\">"
     "<label>城市 / 位置</label>"
@@ -144,8 +146,14 @@ const char* ValidationErrorName(ValidationError error) {
       return "none";
     case ValidationError::kSsidMissing:
       return "ssid_missing";
+    case ValidationError::kSsidTooLong:
+      return "ssid_too_long";
     case ValidationError::kPasswordMissing:
       return "password_missing";
+    case ValidationError::kPasswordTooShort:
+      return "password_too_short";
+    case ValidationError::kPasswordTooLong:
+      return "password_too_long";
     case ValidationError::kLocationMissing:
       return "location_missing";
   }
@@ -197,11 +205,25 @@ std::string FormValue(const std::string& body, const char* key) {
 }
 
 ValidationError Validate(const PortalFormData& form) {
-  if (ResolveSsid(form).empty()) {
+  // 字段顺序固定（SSID -> 密码 -> 位置），字段内先查缺失再查长度：
+  // 同一份表单永远报同一个错误，用户改掉第一个问题后才看到第二个。
+  const std::string ssid = ResolveSsid(form);
+  if (ssid.empty()) {
     return ValidationError::kSsidMissing;
+  }
+  if (ssid.size() >= kMaxSsidBytes) {
+    return ValidationError::kSsidTooLong;
   }
   if (form.password.empty()) {
     return ValidationError::kPasswordMissing;
+  }
+  // 长度边界见 portal_page.h 的常量注释：超出 = 保存成功但永远连不上，
+  // 必须在表单阶段挡下，而不是等 wifi_station 在连接时静默拒绝。
+  if (form.password.size() < kMinPasswordBytes) {
+    return ValidationError::kPasswordTooShort;
+  }
+  if (form.password.size() >= kMaxPasswordBytes) {
+    return ValidationError::kPasswordTooLong;
   }
   if (form.location.empty()) {
     return ValidationError::kLocationMissing;

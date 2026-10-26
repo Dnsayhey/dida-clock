@@ -112,6 +112,11 @@ config::DeviceConfig NvsConfigStore::Load() const {
   out.backlight_mode =
       ReadInt(handle, config::kKeyBacklightMode, out.backlight_mode);
   out.theme_mode = ReadInt(handle, config::kKeyThemeMode, out.theme_mode);
+
+  // 旧固件/异常写入可能留下越界档位。读取时也夹一次，避免无效值进入
+  // g_brightness_mode 后被 ResolveDuty() 当成数组下标。
+  out.backlight_mode = config::ClampBrightnessMode(out.backlight_mode);
+  out.theme_mode = config::ClampThemeMode(out.theme_mode);
   return out;
 }
 
@@ -171,8 +176,8 @@ esp_err_t NvsConfigStore::SaveBrightnessMode(int mode) {
   if (!session.Ok()) {
     return session.Result();
   }
-  const esp_err_t err =
-      nvs_set_i32(session.handle(), config::kKeyBacklightMode, mode);
+  const esp_err_t err = nvs_set_i32(session.handle(), config::kKeyBacklightMode,
+                                    config::ClampBrightnessMode(mode));
   if (err != ESP_OK) {
     ESP_LOGE(kTag, "写入亮度档位失败: %s", esp_err_to_name(err));
     return err;
@@ -185,8 +190,8 @@ esp_err_t NvsConfigStore::SaveThemeMode(int mode) {
   if (!session.Ok()) {
     return session.Result();
   }
-  const esp_err_t err =
-      nvs_set_i32(session.handle(), config::kKeyThemeMode, mode);
+  const esp_err_t err = nvs_set_i32(session.handle(), config::kKeyThemeMode,
+                                    config::ClampThemeMode(mode));
   if (err != ESP_OK) {
     ESP_LOGE(kTag, "写入主题档位失败: %s", esp_err_to_name(err));
     return err;

@@ -64,10 +64,13 @@ uint8_t ResolveDuty(BrightnessMode mode, uint8_t auto_brightness) {
   // 失真。策略归策略，映射归映射。
   const uint8_t floored =
       auto_brightness < kMinAutoDuty ? kMinAutoDuty : auto_brightness;
-  if (mode == BrightnessMode::kAuto) {
+  const int mode_index = static_cast<int>(mode);
+  if (mode_index < 0 ||
+      mode_index >= static_cast<int>(BrightnessMode::kCount)) {
+    // 防御 NVS/外部传入的越界值（含 kCount 哨兵），绝不拿它索引 kFixedDuty。
     return floored;
   }
-  if (mode == BrightnessMode::kCount) {
+  if (mode == BrightnessMode::kAuto) {
     return floored;
   }
   return kFixedDuty[static_cast<int>(mode)];
